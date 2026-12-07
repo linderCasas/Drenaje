@@ -84,6 +84,11 @@
     .machinery-table-legend { display: none; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 14px; margin: 0 0 8px; color: var(--muted); font-size: 12px; line-height: 1.3; }
     .machinery-legend-item { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
     .machinery-table th { position: relative; }
+    .machinery-sort-button { display: block; width: 100%; border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; letter-spacing: inherit; text-align: inherit; text-transform: inherit; }
+    .machinery-sort-button::after { float: right; margin-left: 6px; color: #c9d7f0; content: "↕"; }
+    .machinery-sort-button[data-sort-direction="ascending"]::after { content: "↑"; }
+    .machinery-sort-button[data-sort-direction="descending"]::after { content: "↓"; }
+    .machinery-sort-button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     .column-resize-handle { position: absolute; z-index: 2; top: 0; right: -4px; width: 9px; height: 100%; cursor: col-resize; touch-action: none; user-select: none; }
     .column-resize-handle::after { position: absolute; top: 20%; right: 4px; bottom: 20%; width: 1px; background: transparent; content: ""; }
     .column-resize-handle:hover::after, .column-resize-handle:focus-visible::after { width: 2px; background: var(--cyan); }
@@ -342,6 +347,7 @@
       .machinery-table th, .machinery-table td, .machinery-table .type-status, .machinery-table .receipt-status, .machinery-table .availability-badge { padding: 3px 4px; font-size: 8px !important; line-height: 1.2; overflow-wrap: anywhere; }
       .machinery-table .type-icon, .machinery-table .availability-icon { font-size: 7px; }
       .machinery-table-legend { display: flex; margin-bottom: 5px; font-size: 8px; }
+      .machinery-sort-button::after { content: none !important; }
       .column-resize-handle { display: none !important; }
       .logistics-table thead { display: table-header-group; }
       .expanded-detail { max-height: none; overflow: visible; padding: 5px; }
@@ -646,6 +652,58 @@
       });
       table.dataset.columnsResizable = "true";
     }
+    function initializeMachinerySorting(table) {
+      if (!table || table.dataset.sortable === "true") return;
+      const headers = [...table.querySelectorAll("thead th")];
+      const collator = new Intl.Collator("es", { numeric: true, sensitivity: "base" });
+      let sortedColumn = -1;
+      let sortDirection = "ascending";
+      headers.forEach((header, columnIndex) => {
+        const label = header.textContent.trim();
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "machinery-sort-button";
+        button.textContent = label;
+        button.setAttribute("aria-label", `Ordenar por ${label}`);
+        header.replaceChildren(button);
+        button.addEventListener("click", () => {
+          if (sortedColumn === columnIndex) {
+            sortDirection = sortDirection === "ascending" ? "descending" : "ascending";
+          } else {
+            sortedColumn = columnIndex;
+            sortDirection = "ascending";
+          }
+          headers.forEach((cell) => {
+            cell.removeAttribute("aria-sort");
+            cell.querySelector(".machinery-sort-button")?.removeAttribute("data-sort-direction");
+          });
+          header.setAttribute("aria-sort", sortDirection);
+          button.dataset.sortDirection = sortDirection;
+
+          const rows = [...table.querySelectorAll("tbody tr[data-active]")];
+          const valueFor = (row) => {
+            if (columnIndex === 1) return row.dataset.machineryType || "";
+            if (columnIndex === 2) return row.cells[columnIndex].textContent.trim();
+            if (columnIndex === 5) return parseMachineryNumber(row.dataset.hoursOc);
+            if (columnIndex === 6) return row.querySelector(".receipt-status")?.textContent.trim() || "";
+            if (columnIndex === 7) return parseMachineryNumber(row.dataset.hours);
+            if (columnIndex === 8) return parseMachineryNumber(row.dataset.hoursAvailable);
+            return row.cells[columnIndex].textContent.trim();
+          };
+          rows.sort((left, right) => {
+            const leftValue = valueFor(left);
+            const rightValue = valueFor(right);
+            const comparison = typeof leftValue === "number" && typeof rightValue === "number"
+              ? leftValue - rightValue
+              : collator.compare(String(leftValue), String(rightValue));
+            return sortDirection === "ascending" ? comparison : -comparison;
+          });
+          rows.forEach((row) => table.tBodies[0].appendChild(row));
+        });
+      });
+      table.dataset.sortable = "true";
+    }
+    initializeMachinerySorting(document.querySelector("#maquinaria .machinery-table"));
     function showReportView(viewId) {
       const validViews = ["resumen", "maquinaria", "costos", "plano"];
       const selectedId = validViews.includes(viewId) ? viewId : "resumen";
